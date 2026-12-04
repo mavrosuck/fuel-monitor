@@ -16,6 +16,9 @@ class Settings(BaseSettings):
     target_channel: str | int = -1002318867305
     gemini_api_key: SecretStr
     gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_fallback_models: list[str] = Field(
+        default_factory=lambda: ["gemini-3.1-flash-lite", "gemini-3.5-flash", "gemini-3.8-flash"]
+    )
     timezone: str = "Asia/Yekaterinburg"
     min_reports_to_publish: int = Field(default=2, ge=1)
     collector_window_minutes: int = Field(default=30, ge=1)
@@ -49,6 +52,13 @@ class Settings(BaseSettings):
     def parse_target_channel(cls, value: str | int) -> str | int:
         if isinstance(value, str) and value.lstrip("-").isdigit():
             return int(value)
+        return value
+
+    @field_validator("gemini_fallback_models", mode="before")
+    @classmethod
+    def split_gemini_fallback_models(cls, value: str | list[str]) -> list[str]:
+        if isinstance(value, str):
+            return [item.strip() for item in value.split(",") if item.strip()]
         return value
 
     @field_validator("max_source_chat_ids", mode="before")

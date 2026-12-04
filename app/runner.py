@@ -291,7 +291,13 @@ async def _run_monitor_with_optional_persistence(
     logger.info("Diagnostics: previously_published_removed=%d eligible_for_classification=%d", already_published, len(unpublished_messages))
     messages = unpublished_messages
     metrics.failure_title = "Gemini request failed after retries"
-    classifier = BatchClassifier(FuelAIParser(settings.gemini_api_key.get_secret_value(), settings.gemini_model))
+    classifier = BatchClassifier(
+        FuelAIParser(
+            settings.gemini_api_key.get_secret_value(),
+            settings.gemini_model,
+            getattr(settings, "gemini_fallback_models", []),
+        )
+    )
     classified = await classifier.classify(
         [TextMessage(index, item.message_date, item.text) for index, item in enumerate(messages, start=1)]
     )

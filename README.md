@@ -20,7 +20,7 @@ PostgreSQL, FastAPI, APScheduler и OpenAI в рабочем запуске не
 
 В GitHub repository secrets добавьте только `GEMINI_API_KEY`. Workflow также использует уже существующие `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`, `BOT_TOKEN` и `TELETHON_SESSION_B64`. Секреты и файлы `*.session` не коммитятся.
 
-Используется `gemini-3.5-flash-lite`: модель поддерживает Pydantic structured output и доступна на Gemini Free Tier с ограничениями. Проверьте актуальные [лимиты и условия Gemini](https://ai.google.dev/gemini-api/docs/pricing) перед включением регулярного запуска.
+Основная модель — `gemini-3.5-flash-lite`. При временных ошибках `429`/`5xx` запрос безопасно повторяется, а после исчерпания повторов автоматически переходит на `gemini-3.1-flash-lite`, `gemini-3.5-flash`, затем `gemini-3.8-flash`. Все модели получают один и тот же structured-output контракт; переключение не меняет правила отбора FACT. Проверьте актуальные [модели](https://ai.google.dev/gemini-api/docs/models) и [лимиты](https://ai.google.dev/gemini-api/docs/pricing) перед включением регулярного запуска.
 
 ## Локальная проверка
 

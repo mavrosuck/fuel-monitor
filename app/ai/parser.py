@@ -1,4 +1,5 @@
 import json
+import logging
 
 from google import genai
 from google.genai import types
@@ -7,18 +8,20 @@ from app.ai.prompt import SYSTEM_PROMPT
 from app.ai.schema import BatchInput, BatchParseResult, ParseResult
 from app.services.retry import is_transient_gemini_error, retry_async
 
+logger = logging.getLogger(__name__)
+
 
 class FuelAIParser:
-    def __init__(self, api_key: str, model: str) -> None:
+    def __init__(self, api_key: str, model: str, fallback_models: list[str] | None = None) -> None:
         self.client = genai.Client(api_key=api_key)
-        self.model = model
+        self.models = tuple(dict.fromkeys([model, *(fallback_models or [])]))
 
     async def parse(self, text: str) -> ParseResult:
         """Classifies one message for local diagnostics."""
         return await self._generate(text, ParseResult)
 
     async def parse_batch(self, messages: list[BatchInput]) -> BatchParseResult:
-        """Makes exactly one Gemini request for a non-empty hourly batch."""
+        """Classifies one non-empty batch, with bounded retries and model failover."""
         if not messages:
             return BatchParseResult(results=[])
         return await self._generate(
@@ -27,19 +30,31 @@ class FuelAIParser:
         )
 
     async def _generate(self, contents: str, schema: type[ParseResult] | type[BatchParseResult]):
-        async def request():
-            return await self.client.aio.models.generate_content(
-                model=self.model,
-                contents=contents,
-                config=types.GenerateContentConfig(
-                    system_instruction=SYSTEM_PROMPT,
-                    response_mime_type="application/json",
-                    response_schema=schema,
-                ),
-            )
+        for index, model in enumerate(self.models):
+            async def request(selected_model: str = model):
+                return await self.client.aio.models.generate_content(
+                    model=selected_model,
+                    contents=contents,
+                    config=types.GenerateContentConfig(
+                        system_instruction=SYSTEM_PROMPT,
+                        response_mime_type="application/json",
+                        response_schema=schema,
+                    ),
+                )
 
-        response = await retry_async(request, is_retryable=is_transient_gemini_error, operation_name="Gemini request")
-        return _parse_response(response, schema)
+            try:
+                response = await retry_async(
+                    request,
+                    is_retryable=is_transient_gemini_error,
+                    operation_name=f"Gemini request ({model})",
+                )
+            except Exception as exc:
+                if not is_transient_gemini_error(exc) or index == len(self.models) - 1:
+                    raise
+                logger.warning("Gemini model %s unavailable after retries; trying fallback model", model)
+                continue
+            return _parse_response(response, schema)
+        raise RuntimeError("no Gemini models configured")
 
 
 def _parse_response(response, schema: type[ParseResult] | type[BatchParseResult]):
