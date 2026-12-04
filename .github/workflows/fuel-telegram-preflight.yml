@@ -1,0 +1,53 @@
+name: Fuel Telegram preflight
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Telegram client
+        run: python -m pip install "aiogram>=3.13,<4"
+      - name: Verify fuel destination without sending
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          TARGET_CHAT_ID: "-1002318867305"
+          EXPECTED_USERNAME: "accentoren"
+        run: |
+          python - <<'PY'
+          import asyncio
+          import os
+
+          from aiogram import Bot
+
+
+          async def main() -> None:
+              bot = Bot(os.environ["BOT_TOKEN"])
+              try:
+                  identity = await bot.get_me()
+                  chat_id = int(os.environ["TARGET_CHAT_ID"])
+                  chat = await bot.get_chat(chat_id)
+                  username = (getattr(chat, "username", None) or "").lower()
+                  if getattr(chat, "id", None) != chat_id or getattr(chat, "type", None) != "channel":
+                      raise RuntimeError("fuel destination is not the pinned Telegram channel")
+                  if username != os.environ["EXPECTED_USERNAME"]:
+                      raise RuntimeError("fuel destination username does not match @accentoren")
+                  member = await bot.get_chat_member(chat_id, identity.id)
+                  if getattr(member, "status", None) not in {"administrator", "creator"}:
+                      raise RuntimeError("fuel publisher bot is not a channel administrator")
+                  if getattr(member, "status", None) == "administrator" and not getattr(member, "can_post_messages", False):
+                      raise RuntimeError("fuel publisher bot cannot post messages")
+                  print(f"Verified @{username} ({chat_id}); publisher bot is allowed to post. Nothing was sent.")
+              finally:
+                  await bot.session.close()
+
+
+          asyncio.run(main())
+          PY
