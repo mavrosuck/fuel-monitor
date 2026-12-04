@@ -121,6 +121,11 @@ class MaxCollector:
             chats = await client.fetch_chats()
             chats_by_id = {int(chat.id): chat for chat in chats}
             missing = required - set(chats_by_id)
+            if missing:
+                logger.info("MAX: fetching %d required chats directly", len(missing))
+                direct_chats = await client.get_chats(sorted(missing))
+                chats_by_id.update({int(chat.id): chat for chat in direct_chats})
+                missing = required - set(chats_by_id)
             if not missing:
                 return chats_by_id
             if attempt < attempts:

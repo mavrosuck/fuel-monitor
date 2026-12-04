@@ -34,6 +34,9 @@ class FakeWebClient:
     async def fetch_chats(self):
         return self.chats
 
+    async def get_chats(self, chat_ids):
+        return [chat for chat in self.chats if int(chat.id) in set(chat_ids)]
+
     async def fetch_history(self, *, chat_id, **_kwargs):
         self.history_calls.append(chat_id)
         return self.histories[chat_id]
@@ -125,6 +128,19 @@ def test_max_collector_retries_an_incomplete_chat_list(tmp_path: Path) -> None:
     result = asyncio.run(collector.collect_since(end - timedelta(hours=1), end))
 
     assert fake.chat_fetch_calls == 2
+    assert result.message_counts == {chat_id: 0 for chat_id in CHAT_IDS}
+
+
+def test_max_collector_fetches_required_chats_directly(tmp_path: Path) -> None:
+    end = datetime(2026, 9, 14, 12, tzinfo=UTC)
+    chats = [SimpleNamespace(id=chat_id, title=f"chat {index}") for index, chat_id in enumerate(CHAT_IDS)]
+    histories = {chat_id: [] for chat_id in CHAT_IDS}
+    fake = FakeWebClient(chats=chats, histories=histories)
+    fake.fetch_chats = lambda: asyncio.sleep(0, result=chats[:1])
+    collector = MaxCollector(settings(tmp_path), client_factory=lambda **_kwargs: fake)
+
+    result = asyncio.run(collector.collect_since(end - timedelta(hours=1), end))
+
     assert result.message_counts == {chat_id: 0 for chat_id in CHAT_IDS}
 
 
