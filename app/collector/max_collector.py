@@ -47,6 +47,7 @@ class MaxCollector:
     HISTORY_PAGE_SIZE = 100
     HISTORY_REQUEST_TIMEOUT_SECONDS = 30
     START_TIMEOUT_SECONDS = 30
+    CHAT_LIST_RETRY_DELAYS_SECONDS = (2, 5)
 
     def __init__(
         self,
@@ -80,12 +81,7 @@ class MaxCollector:
             if not client.is_connected:
                 raise MaxCollectionError("MAX session is invalid or unavailable")
             logger.info("MAX: client started")
-            logger.info("MAX: fetching chats")
-            chats = await client.fetch_chats()
-            chats_by_id = {int(chat.id): chat for chat in chats}
-            missing = set(self.settings.max_source_chat_ids) - set(chats_by_id)
-            if missing:
-                raise MaxCollectionError("one or more required MAX chats are unavailable")
+            chats_by_id = await self._fetch_required_chats(client)
             for source_index, chat_id in enumerate(self.settings.max_source_chat_ids, start=1):
                 chat = chats_by_id[chat_id]
                 titles[chat_id] = str(chat.title or "(без названия)")
@@ -116,6 +112,25 @@ class MaxCollector:
                 closed = True
         logger.info("MAX read-only collection completed for %d chats", len(counts))
         return MaxCollection(collected, counts, titles)
+
+    async def _fetch_required_chats(self, client: WebClient) -> dict[int, object]:
+        required = set(self.settings.max_source_chat_ids)
+        attempts = len(self.CHAT_LIST_RETRY_DELAYS_SECONDS) + 1
+        for attempt in range(1, attempts + 1):
+            logger.info("MAX: fetching chats (attempt %d/%d)", attempt, attempts)
+            chats = await client.fetch_chats()
+            chats_by_id = {int(chat.id): chat for chat in chats}
+            missing = required - set(chats_by_id)
+            if not missing:
+                return chats_by_id
+            if attempt < attempts:
+                delay = self.CHAT_LIST_RETRY_DELAYS_SECONDS[attempt - 1]
+                logger.warning(
+                    "MAX: required chat list is incomplete; retrying in %s seconds",
+                    delay,
+                )
+                await asyncio.sleep(delay)
+        raise MaxCollectionError("one or more required MAX chats are unavailable")
 
     async def _fetch_hour(
         self,

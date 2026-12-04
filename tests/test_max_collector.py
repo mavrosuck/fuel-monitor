@@ -65,6 +65,17 @@ class PagingWebClient(FakeWebClient):
         return self.pages.pop(0)
 
 
+class SequencedChatsWebClient(FakeWebClient):
+    def __init__(self, *, chat_responses, histories) -> None:
+        super().__init__(chats=[], histories=histories)
+        self.chat_responses = chat_responses
+        self.chat_fetch_calls = 0
+
+    async def fetch_chats(self):
+        self.chat_fetch_calls += 1
+        return self.chat_responses.pop(0)
+
+
 def settings(tmp_path: Path, chat_ids=CHAT_IDS):
     session = tmp_path / "max_web_session.db"
     session.write_bytes(b"session")
@@ -97,9 +108,24 @@ def test_max_collector_fails_closed_when_a_required_chat_is_missing(tmp_path: Pa
     end = datetime(2026, 9, 14, 12, tzinfo=UTC)
     fake = FakeWebClient(chats=[SimpleNamespace(id=CHAT_IDS[0], title="only one")], histories={})
     collector = MaxCollector(settings(tmp_path), client_factory=lambda **_kwargs: fake)
+    collector.CHAT_LIST_RETRY_DELAYS_SECONDS = (0, 0)
 
     with pytest.raises(MaxCollectionError, match="required MAX chats"):
         asyncio.run(collector.collect_since(end - timedelta(hours=1), end))
+
+
+def test_max_collector_retries_an_incomplete_chat_list(tmp_path: Path) -> None:
+    end = datetime(2026, 9, 14, 12, tzinfo=UTC)
+    chats = [SimpleNamespace(id=chat_id, title=f"chat {index}") for index, chat_id in enumerate(CHAT_IDS)]
+    histories = {chat_id: [] for chat_id in CHAT_IDS}
+    fake = SequencedChatsWebClient(chat_responses=[chats[:1], chats], histories=histories)
+    collector = MaxCollector(settings(tmp_path), client_factory=lambda **_kwargs: fake)
+    collector.CHAT_LIST_RETRY_DELAYS_SECONDS = (0,)
+
+    result = asyncio.run(collector.collect_since(end - timedelta(hours=1), end))
+
+    assert fake.chat_fetch_calls == 2
+    assert result.message_counts == {chat_id: 0 for chat_id in CHAT_IDS}
 
 
 def test_max_collector_fails_closed_when_session_never_starts(tmp_path: Path) -> None:
