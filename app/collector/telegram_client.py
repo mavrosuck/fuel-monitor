@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class ChatDiagnostic:
-    source: str
+    source: str | int
     chat_id: int | None
     title: str | None
     username: str | None
@@ -25,7 +25,7 @@ def create_telegram_client(settings: Settings) -> TelegramClient:
     return TelegramClient(settings.telethon_session_name, settings.telegram_api_id, settings.telegram_api_hash.get_secret_value())
 
 
-async def inspect_source_chats(client: Any, source_chats: list[str], limit: int = 5) -> list[ChatDiagnostic]:
+async def inspect_source_chats(client: Any, source_chats: list[str | int], limit: int = 5) -> list[ChatDiagnostic]:
     diagnostics: list[ChatDiagnostic] = []
     for source in source_chats:
         try:
@@ -53,31 +53,44 @@ class TelegramCollector:
         try:
             if not await self.client.is_user_authorized():
                 raise RuntimeError("Telethon session is not authorized")
-            for source in self.settings.source_chats:
-                entity = await self.client.get_entity(source)
-                chat_id = int(entity.id)
-                username = getattr(entity, "username", None)
-                async for message in self.client.iter_messages(entity):
-                    message_date = message.date.astimezone(UTC)
-                    if message_date < start:
-                        break
-                    if message_date > end:
-                        continue
-                    if message.media:
-                        continue
-                    text = (message.raw_text or "").strip()
-                    if not text:
-                        continue
-                    messages.append(
-                        CollectedMessage(
-                            platform="telegram",
-                            source_chat_id=chat_id,
-                            source_message_id=message.id,
-                            message_date=message_date,
-                            text=text,
-                            source_name=source,
+            successful_sources = 0
+            for source_index, source in enumerate(self.settings.source_chats, start=1):
+                source_messages: list[CollectedMessage] = []
+                try:
+                    entity = await self.client.get_entity(source)
+                    chat_id = int(entity.id)
+                    async for message in self.client.iter_messages(entity):
+                        message_date = message.date.astimezone(UTC)
+                        if message_date < start:
+                            break
+                        if message_date > end:
+                            continue
+                        if message.media:
+                            continue
+                        text = (message.raw_text or "").strip()
+                        if not text:
+                            continue
+                        source_messages.append(
+                            CollectedMessage(
+                                platform="telegram",
+                                source_chat_id=chat_id,
+                                source_message_id=message.id,
+                                message_date=message_date,
+                                text=text,
+                                source_name=str(source),
+                            )
                         )
+                except Exception as exc:
+                    logger.warning(
+                        "Telegram source telegram#%d unavailable; skipped (%s)",
+                        source_index,
+                        type(exc).__name__,
                     )
+                    continue
+                successful_sources += 1
+                messages.extend(source_messages)
+            if self.settings.source_chats and successful_sources == 0:
+                raise RuntimeError("all Telegram sources are unavailable")
         finally:
             await self.client.disconnect()
         return messages

@@ -11,9 +11,9 @@ class Settings(BaseSettings):
     telegram_api_id: int
     telegram_api_hash: SecretStr
     telethon_session_name: str = "fuel_monitor"
-    source_chats: list[str] = Field(default_factory=lambda: ["GdeBenzin56", "benzin156ru"])
+    source_chats: list[str | int] = Field(default_factory=lambda: [-1004312672249, "benzin156ru"])
     bot_token: SecretStr | None = None
-    target_channel: str = "@benzinoren"
+    target_channel: str | int = -1002318867305
     gemini_api_key: SecretStr
     gemini_model: str = "gemini-3.5-flash-lite"
     timezone: str = "Asia/Yekaterinburg"
@@ -38,9 +38,17 @@ class Settings(BaseSettings):
 
     @field_validator("source_chats", mode="before")
     @classmethod
-    def split_source_chats(cls, value: str | list[str]) -> list[str]:
+    def split_source_chats(cls, value: str | list[str | int]) -> list[str | int]:
         if isinstance(value, str):
-            return [item.strip().lstrip("@") for item in value.split(",") if item.strip()]
+            items = [item.strip().lstrip("@") for item in value.split(",") if item.strip()]
+            return [int(item) if item.lstrip("-").isdigit() else item for item in items]
+        return value
+
+    @field_validator("target_channel", mode="before")
+    @classmethod
+    def parse_target_channel(cls, value: str | int) -> str | int:
+        if isinstance(value, str) and value.lstrip("-").isdigit():
+            return int(value)
         return value
 
     @field_validator("max_source_chat_ids", mode="before")
