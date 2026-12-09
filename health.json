@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "last_successful_run_at": "2026-12-09T09:01:07.369345+00:00",
-  "last_run_at": "2026-12-09T09:01:07.369345+00:00",
+  "last_successful_run_at": "2026-12-09T11:01:12.530187+00:00",
+  "last_run_at": "2026-12-09T11:01:12.530187+00:00",
   "consecutive_failures": 0,
   "daily": {
     "date": "2026-12-09",
-    "runs": 8,
-    "successful_runs": 7,
+    "runs": 9,
+    "successful_runs": 8,
     "failed_runs": 1,
-    "publications": 7,
-    "publishable_facts": 165,
-    "telegram_collected": 19,
-    "max_collected": 136
+    "publications": 8,
+    "publishable_facts": 195,
+    "telegram_collected": 25,
+    "max_collected": 144
   },
   "last_daily_report_date": null
 }
