@@ -2,7 +2,7 @@ from aiogram.types import MessageEntity
 
 from app.services.formatter import FormattedSummary
 
-MAX_CHANNEL_URL = "https://max.ru/join/J1t2oMGDqRoR0dXflWyYEliQvn4uKMy_J5gRYDTUOrs"
+MAX_CHANNEL_URL = "https://max.ru/join/oiHMRFAic1yM-C651OeC1giEOEcAdEnoM4gsbLUS9xI"
 TELEGRAM_CHANNEL_URL = "https://t.me/+fbRdFGKMAPkxZTVi"
 
 CTA_TITLE = "ВСЯ АКТУАЛЬНАЯ ИНФОРМАЦИЯ ПО ТОПЛИВУ 👇"
