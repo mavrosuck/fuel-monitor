@@ -3,6 +3,7 @@ import logging
 
 from google import genai
 from google.genai import types
+from pydantic import ValidationError
 
 from app.ai.prompt import SYSTEM_PROMPT
 from app.ai.schema import BatchInput, BatchParseResult, ParseResult
@@ -32,7 +33,7 @@ class FuelAIParser:
     async def _generate(self, contents: str, schema: type[ParseResult] | type[BatchParseResult]):
         for index, model in enumerate(self.models):
             async def request(selected_model: str = model):
-                return await self.client.aio.models.generate_content(
+                response = await self.client.aio.models.generate_content(
                     model=selected_model,
                     contents=contents,
                     config=types.GenerateContentConfig(
@@ -41,19 +42,23 @@ class FuelAIParser:
                         response_schema=schema,
                     ),
                 )
+                return _parse_response(response, schema)
 
             try:
                 response = await retry_async(
                     request,
-                    is_retryable=is_transient_gemini_error,
+                    is_retryable=lambda exc: isinstance(exc, ValidationError) or is_transient_gemini_error(exc),
                     operation_name=f"Gemini request ({model})",
                 )
             except Exception as exc:
-                if not is_transient_gemini_error(exc) or index == len(self.models) - 1:
+                retryable = isinstance(exc, ValidationError) or is_transient_gemini_error(exc)
+                if not retryable or index == len(self.models) - 1:
+                    if isinstance(exc, ValidationError):
+                        raise RuntimeError("Gemini returned invalid structured output after bounded retries") from None
                     raise
                 logger.warning("Gemini model %s unavailable after retries; trying fallback model", model)
                 continue
-            return _parse_response(response, schema)
+            return response
         raise RuntimeError("no Gemini models configured")
 
 

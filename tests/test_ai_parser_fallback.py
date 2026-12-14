@@ -93,3 +93,22 @@ def test_settings_parse_fallback_model_list() -> None:
     )
 
     assert settings.gemini_fallback_models == ["one", "two", "one"]
+
+
+def test_invalid_fact_retries_then_uses_valid_fallback(monkeypatch):
+    monkeypatch.setattr("app.ai.parser.retry_async", _retry_without_sleep)
+    invalid = SimpleNamespace(parsed={"results": [{"source_message_id": 1, "classification": "FACT", "has_new_fuel_information": True, "reports": []}]}, text=None)
+    models = FakeModels({"primary": [invalid] * 3, "fallback-one": [response()], "fallback-two": []})
+    result = asyncio.run(parser_with(models).parse_batch([BatchInput(source_message_id=1, message_date="2026-12-04T17:00:00Z", text="Где бензин?")]))
+    assert result.results[0].classification == "QUESTION"
+    assert models.calls == ["primary"] * 3 + ["fallback-one"]
+
+
+def test_all_invalid_responses_fail_without_exposing_input(monkeypatch):
+    monkeypatch.setattr("app.ai.parser.retry_async", _retry_without_sleep)
+    invalid = SimpleNamespace(parsed={"results": [{"private": "sensitive"}]}, text=None)
+    models = FakeModels({name: [invalid] * 3 for name in ("primary", "fallback-one", "fallback-two")})
+    with pytest.raises(RuntimeError, match="invalid structured output") as error:
+        asyncio.run(parser_with(models).parse_batch([BatchInput(source_message_id=1, message_date="2026-12-04T17:00:00Z", text="Где бензин?")]))
+    assert "sensitive" not in str(error.value)
+    assert len(models.calls) == 9
