@@ -1,13 +1,13 @@
 {
   "version": 1,
   "last_successful_run_at": "2026-12-14T11:01:08.870474+00:00",
-  "last_run_at": "2026-12-14T11:01:08.870474+00:00",
-  "consecutive_failures": 0,
+  "last_run_at": "2026-12-14T13:01:07.248684+00:00",
+  "consecutive_failures": 1,
   "daily": {
     "date": "2026-12-14",
-    "runs": 9,
+    "runs": 10,
     "successful_runs": 8,
-    "failed_runs": 1,
+    "failed_runs": 2,
     "publications": 7,
     "publishable_facts": 148,
     "telegram_collected": 21,
