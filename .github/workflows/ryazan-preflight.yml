@@ -1,0 +1,67 @@
+name: Ryazan preflight
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fuel-monitor-production
+  cancel-in-progress: false
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'Telethon>=1.37,<2' 'aiogram>=3.13,<4'
+      - name: Verify bot rights and source membership without sending
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          TELETHON_SESSION_B64: ${{ secrets.TELETHON_SESSION_B64 }}
+        run: |
+          python - <<'PY'
+          import asyncio, base64, os, sqlite3
+          from aiogram import Bot
+          from telethon import TelegramClient, functions
+          from telethon.sessions import MemorySession
+          from telethon.crypto import AuthKey
+
+          async def main():
+              bot = Bot(os.environ['BOT_TOKEN'])
+              try:
+                  me = await bot.get_me()
+                  chat = await bot.get_chat('@topor_rzn62')
+                  member = await bot.get_chat_member(chat.id, me.id)
+                  if chat.type != 'channel' or member.status not in ('administrator', 'creator'):
+                      raise RuntimeError('Bot must be an administrator of @topor_rzn62')
+                  if member.status == 'administrator' and not member.can_post_messages:
+                      raise RuntimeError('Bot needs can_post_messages in @topor_rzn62')
+                  print('Destination rights verified; nothing sent')
+              finally:
+                  await bot.session.close()
+              db = sqlite3.connect(':memory:')
+              db.deserialize(base64.b64decode(os.environ['TELETHON_SESSION_B64']))
+              dc, address, port, key = db.execute('SELECT dc_id, server_address, port, auth_key FROM sessions LIMIT 1').fetchone()
+              session = MemorySession()
+              session.set_dc(dc, address, port)
+              session.auth_key = AuthKey(key)
+              db.close()
+              client = TelegramClient(session, int(os.environ['TELEGRAM_API_ID']), os.environ['TELEGRAM_API_HASH'])
+              await client.connect()
+              try:
+                  if not await client.is_user_authorized():
+                      raise RuntimeError('Telegram account login required')
+                  source = await client.get_entity('RyazanDrivers')
+                  await client(functions.channels.GetParticipantRequest(source, 'me'))
+                  print('Source membership verified; no history requested')
+              finally:
+                  await client.disconnect()
+          try:
+              asyncio.run(main())
+          except Exception as exc:
+              print('Preflight blocked:', type(exc).__name__)
+              raise SystemExit(1)
+          PY
