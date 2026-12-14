@@ -1,0 +1,75 @@
+name: Fuel post audit
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fuel-monitor-production
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'Telethon>=1.37,<2'
+      - name: Read channel posts and deletion audit
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          TELETHON_SESSION_B64: ${{ secrets.TELETHON_SESSION_B64 }}
+        run: |
+          python - <<'PY'
+          import asyncio, base64, os, sqlite3
+          from datetime import datetime, timezone
+          from telethon import TelegramClient
+          from telethon.sessions import MemorySession
+          from telethon.crypto import AuthKey
+          from telethon.tl.types import ChannelAdminLogEventActionDeleteMessage
+          async def main():
+              db = sqlite3.connect(':memory:')
+              db.deserialize(base64.b64decode(os.environ['TELETHON_SESSION_B64']))
+              dc, address, port, key = db.execute('SELECT dc_id, server_address, port, auth_key FROM sessions LIMIT 1').fetchone()
+              session = MemorySession()
+              session.set_dc(dc, address, port)
+              session.auth_key = AuthKey(key)
+              db.close()
+              client = TelegramClient(session, int(os.environ['TELEGRAM_API_ID']), os.environ['TELEGRAM_API_HASH'])
+              await client.connect()
+              try:
+                  if not await client.is_user_authorized():
+                      raise RuntimeError('login required')
+                  channel = await client.get_entity('accentoren')
+                  if channel.id != 2318867305:
+                      raise RuntimeError('destination mismatch')
+                  start = datetime(2026, 12, 14, 14, tzinfo=timezone.utc)
+                  end = datetime(2026, 12, 14, 18, tzinfo=timezone.utc)
+                  found = []
+                  async for msg in client.iter_messages(channel, offset_date=end, limit=1000):
+                      if msg.date < start:
+                          break
+                      if 'ГДЕ БЕНЗИН' in (msg.raw_text or '').upper():
+                          found.append(msg.id)
+                          print('SUMMARY_PRESENT', msg.id, msg.date.isoformat(), 'length', len(msg.raw_text))
+                  print('SUMMARY_COUNT', len(found))
+                  try:
+                      async for event in client.iter_admin_log(channel, limit=1000, delete=True):
+                          if event.date < start:
+                              break
+                          if isinstance(event.action, ChannelAdminLogEventActionDeleteMessage):
+                              msg = event.action.message
+                              if 'ГДЕ БЕНЗИН' in (msg.message or '').upper():
+                                  print('SUMMARY_DELETED', msg.id, 'posted', msg.date.isoformat(), 'deleted', event.date.isoformat())
+                      print('DELETION_AUDIT_COMPLETE')
+                  except Exception as exc:
+                      print('DELETION_AUDIT_UNAVAILABLE', type(exc).__name__)
+              finally:
+                  await client.disconnect()
+          try:
+              asyncio.run(main())
+          except Exception as exc:
+              print('AUDIT_FAILED', type(exc).__name__)
+              raise SystemExit(1)
+          PY
