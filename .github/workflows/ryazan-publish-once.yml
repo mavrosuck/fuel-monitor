@@ -29,7 +29,7 @@ jobs:
           TIMEZONE: Europe/Moscow
           SUMMARY_CITY: РЯЗАНЬ
           SUMMARY_REGION: в Рязани и области
-          SUMMARY_MAX_URL: ''
+          SUMMARY_MAX_URL: https://max.ru/join/UAK4KTMLyYEop9iTVcNJ2nE6hkZK-wfsz9zVT3NLW7g
           SUMMARY_TELEGRAM_URL: https://t.me/topor_rzn62
           MAX_ENABLED: 'true'
           MAX_SOURCE_CHAT_IDS: '[-78398559395228,-77742147149209]'
