@@ -34,9 +34,15 @@ jobs:
                   client = WebClient(work_dir=directory, session_name=path.name, auth_flow=ExistingOnly(), extra_config=ExtraConfig(log_level='ERROR', reconnect=False, telemetry=False))
                   try:
                       await client.connect()
-                      public = await client.resolve_group_by_link('https://max.ru/channel_mon2')
+                      print('MAX connected')
+                      public = None
+                      try:
+                          public = await client.resolve_group_by_link('https://max.ru/channel_mon2')
+                      except Exception as exc:
+                          print('Public resolution failed', type(exc).__name__)
                       chats = await client.fetch_chats()
                       matches = [c for c in chats if str(c.title or '').strip().casefold() == 'авта62']
+                      print('Public resolved', public is not None, 'Avta matches', len(matches))
                       if public is None or len(matches) != 1:
                           raise RuntimeError('Requested sources could not be uniquely identified')
                       print('PUBLIC_SOURCE_ID', int(public.id))
