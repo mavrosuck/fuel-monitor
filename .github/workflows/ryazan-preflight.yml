@@ -17,7 +17,7 @@ jobs:
       - run: pip install 'Telethon>=1.37,<2' 'aiogram>=3.13,<4'
       - name: Verify bot rights and source membership without sending
         env:
-          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          BOT_TOKEN: ${{ secrets.RYAZAN_BOT_TOKEN }}
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
           TELETHON_SESSION_B64: ${{ secrets.TELETHON_SESSION_B64 }}
@@ -33,6 +33,8 @@ jobs:
               bot = Bot(os.environ['BOT_TOKEN'])
               try:
                   me = await bot.get_me()
+                  if me.username != 'toporrznbot':
+                      raise RuntimeError('Unexpected Ryazan bot identity')
                   chat = await bot.get_chat('@topor_rzn62')
                   member = await bot.get_chat_member(chat.id, me.id)
                   if chat.type != 'channel' or member.status not in ('administrator', 'creator'):
