@@ -1,0 +1,36 @@
+name: Ryazan preview
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - name: Collect and generate preview without publishing
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          TELETHON_SESSION_RYAZAN_B64: ${{ secrets.TELETHON_SESSION_RYAZAN_B64 }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SOURCE_CHATS: RyazanDrivers
+          TARGET_CHANNEL: '@topor_rzn62'
+          TIMEZONE: Europe/Moscow
+          MAX_ENABLED: 'false'
+          DRY_RUN: '1'
+          TELETHON_SESSION_NAME: ryazan_preview
+        run: |
+          python - <<'PY'
+          import base64, os
+          from pathlib import Path
+          path = Path('ryazan_preview.session')
+          path.touch(mode=0o600)
+          path.write_bytes(base64.b64decode(os.environ['TELETHON_SESSION_RYAZAN_B64'], validate=True))
+          PY
+          python -m app.runner
