@@ -4,7 +4,7 @@ on:
     - cron: '5 1-23/2 * * *'
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: ryazan-fuel-monitor
   cancel-in-progress: false
@@ -15,7 +15,6 @@ jobs:
     env:
       TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
       TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
-      BOT_TOKEN: ${{ secrets.RYAZAN_BOT_TOKEN }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       SOURCE_CHATS: '["RyazanDrivers"]'
       TARGET_CHANNEL: '@topor_rzn62'
@@ -24,7 +23,11 @@ jobs:
       SUMMARY_REGION: в Рязани и области
       SUMMARY_MAX_URL: ''
       SUMMARY_TELEGRAM_URL: https://t.me/topor_rzn62
-      MAX_ENABLED: 'false'
+      MAX_ENABLED: 'true'
+      MAX_SOURCE_CHAT_IDS: '[-78398559395228,-77742147149209]'
+      MAX_SESSION_PATH: .local/max/max_web_session.db
+      DRY_RUN: '1'
+      COLLECTOR_WINDOW_MINUTES: '120'
       TELETHON_SESSION_NAME: ryazan_monitor
       CHANNEL_SUMMARY_WINDOW_MINUTES: '120'
       CHANNEL_SUMMARY_INTERVAL_HOURS: '2'
@@ -46,33 +49,17 @@ jobs:
           path.touch(mode=0o600)
           path.write_bytes(base64.b64decode(os.environ['SESSION_B64'], validate=True))
           PY
-      - name: Restore isolated state
+      - name: Restore existing MAX session
+        env:
+          MAX_SESSION_GZ_B64: ${{ secrets.MAX_SESSION_GZ_B64 }}
         run: |
-          mkdir -p .runtime-state
-          if git fetch origin ryazan-runtime-state; then
-            git show FETCH_HEAD:published-source-messages.json > .runtime-state/published-source-messages.json
-          else
-            echo 'Initializing empty Ryazan publication state'
-          fi
-      - name: Publish scheduled summary
+          python - <<'PYCODE'
+          import base64, gzip, os
+          from pathlib import Path
+          path = Path('.local/max/max_web_session.db')
+          path.parent.mkdir(parents=True, exist_ok=True)
+          path.touch(mode=0o600)
+          path.write_bytes(gzip.decompress(base64.b64decode(os.environ['MAX_SESSION_GZ_B64'], validate=True)))
+          PYCODE
+      - name: Collect preview without publishing
         run: python -m app.runner
-      - name: Save Ryazan state
-        if: success()
-        run: |
-          if git fetch origin ryazan-runtime-state; then
-            state_head="$(git rev-parse FETCH_HEAD)"
-          else
-            empty_tree="$(git mktree </dev/null)"
-            state_head="$(git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit-tree "$empty_tree" -m 'Initialize Ryazan state')"
-            git push origin "$state_head:refs/heads/ryazan-runtime-state"
-          fi
-          state_dir="$(mktemp -d)/state"
-          git worktree add --detach "$state_dir" "$state_head"
-          if [ -f .runtime-state/published-source-messages.json ]; then
-            cp .runtime-state/published-source-messages.json "$state_dir/"
-          fi
-          git -C "$state_dir" add .
-          if ! git -C "$state_dir" diff --cached --quiet; then
-            git -C "$state_dir" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Update Ryazan publication state'
-            git -C "$state_dir" push origin HEAD:ryazan-runtime-state
-          fi
