@@ -31,7 +31,7 @@ jobs:
           SUMMARY_TELEGRAM_URL: https://t.me/topor_rzn62
           MAX_SESSION_PATH: .local/max/max_web_session.db
           DRY_RUN: '1'
-          COLLECTOR_WINDOW_MINUTES: '1440'
+          COLLECTOR_WINDOW_MINUTES: '120'
           TELETHON_SESSION_NAME: ryazan_preview
         run: |
           python - <<'PY'
