@@ -19,7 +19,7 @@ jobs:
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
           TELETHON_SESSION_RYAZAN_B64: ${{ secrets.TELETHON_SESSION_RYAZAN_B64 }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          SOURCE_CHATS: RyazanDrivers
+          SOURCE_CHATS: '["RyazanDrivers"]'
           TARGET_CHANNEL: '@topor_rzn62'
           TIMEZONE: Europe/Moscow
           MAX_ENABLED: 'false'
