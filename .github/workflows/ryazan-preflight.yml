@@ -20,7 +20,7 @@ jobs:
           BOT_TOKEN: ${{ secrets.RYAZAN_BOT_TOKEN }}
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
-          TELETHON_SESSION_B64: ${{ secrets.TELETHON_SESSION_B64 }}
+          TELETHON_SESSION_B64: ${{ secrets.TELETHON_SESSION_RYAZAN_B64 }}
         run: |
           python - <<'PY'
           import asyncio, base64, os, sqlite3
