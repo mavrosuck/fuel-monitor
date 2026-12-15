@@ -1,0 +1,92 @@
+name: Publish one Ryazan summary
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ryazan-fuel-monitor
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - name: Verify destination, collect and publish one summary
+        env:
+          BOT_TOKEN: ${{ secrets.RYAZAN_BOT_TOKEN }}
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          TELETHON_SESSION_RYAZAN_B64: ${{ secrets.TELETHON_SESSION_RYAZAN_B64 }}
+          MAX_SESSION_GZ_B64: ${{ secrets.MAX_SESSION_GZ_B64 }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SOURCE_CHATS: '["RyazanDrivers"]'
+          TARGET_CHANNEL: '@topor_rzn62'
+          TIMEZONE: Europe/Moscow
+          SUMMARY_CITY: РЯЗАНЬ
+          SUMMARY_REGION: в Рязани и области
+          SUMMARY_MAX_URL: ''
+          SUMMARY_TELEGRAM_URL: https://t.me/topor_rzn62
+          MAX_ENABLED: 'true'
+          MAX_SOURCE_CHAT_IDS: '[-78398559395228,-77742147149209]'
+          MAX_SESSION_PATH: .local/max/max_web_session.db
+          TELETHON_SESSION_NAME: ryazan_once
+          DRY_RUN: '1'
+          COLLECTOR_WINDOW_MINUTES: '120'
+        run: |
+          python - <<'PY'
+          import base64, gzip, os
+          from pathlib import Path
+          p = Path('ryazan_once.session')
+          p.touch(mode=0o600)
+          p.write_bytes(base64.b64decode(os.environ['TELETHON_SESSION_RYAZAN_B64'], validate=True))
+          p = Path(os.environ['MAX_SESSION_PATH'])
+          p.parent.mkdir(parents=True, exist_ok=True)
+          p.touch(mode=0o600)
+          p.write_bytes(gzip.decompress(base64.b64decode(os.environ['MAX_SESSION_GZ_B64'], validate=True)))
+          PY
+          python - <<'PY'
+          import asyncio, os
+          from aiogram import Bot
+          import app.runner as runner
+          from app.publisher.telegram_publisher import TelegramPublisher
+          original = runner.format_styled_summary
+          captured = []
+          def capture(*args, **kwargs):
+              summary = original(*args, **kwargs)
+              captured.append(summary)
+              return summary
+          runner.format_styled_summary = capture
+          async def main():
+              bot = Bot(os.environ['BOT_TOKEN'])
+              try:
+                  me = await bot.get_me()
+                  chat = await bot.get_chat('@topor_rzn62')
+                  member = await bot.get_chat_member(chat.id, me.id)
+                  if me.username != 'toporrznbot' or chat.type != 'channel' or member.status not in ('administrator', 'creator') or (member.status == 'administrator' and not member.can_post_messages):
+                      raise RuntimeError('Ryazan bot or publishing rights not verified')
+              finally:
+                  await bot.session.close()
+              # Collection runs without a publisher token in settings.
+              send_token = os.environ.pop('BOT_TOKEN')
+              from app.config import get_settings
+              get_settings.cache_clear()
+              await runner.run_once()
+              if len(captured) != 1:
+                  raise RuntimeError('No eligible summary; nothing sent')
+              from app.publisher.cta import with_cta
+              text, _ = with_cta(captured[0])
+              if len(text.encode('utf-16-le')) // 2 > 4096:
+                  raise RuntimeError('Summary exceeds Telegram limit; nothing sent')
+              publisher = TelegramPublisher(send_token, '@topor_rzn62')
+              try:
+                  message_id = await publisher.publish(captured[0])
+                  print('Published Ryazan summary, message ID:', message_id)
+              finally:
+                  await publisher.close()
+          asyncio.run(main())
+          PY
