@@ -41,7 +41,11 @@ jobs:
                       except Exception as exc:
                           print('Public resolution failed', type(exc).__name__)
                       chats = await client.fetch_chats()
-                      matches = [c for c in chats if str(c.title or '').strip().casefold() == 'авта62']
+                      matches = [c for c in chats if str(c.title or '').strip().casefold() == 'авто62']
+                      if public is None:
+                          candidates = [c for c in chats if 'channel_mon2' in str(getattr(c, 'link', '') or '').casefold()]
+                          if len(candidates) == 1:
+                              public = candidates[0]
                       print('Public resolved', public is not None, 'Avta matches', len(matches))
                       if public is None or len(matches) != 1:
                           raise RuntimeError('Requested sources could not be uniquely identified')
