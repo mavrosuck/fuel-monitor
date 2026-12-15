@@ -24,6 +24,7 @@ jobs:
           TIMEZONE: Europe/Moscow
           MAX_ENABLED: 'false'
           DRY_RUN: '1'
+          COLLECTOR_WINDOW_MINUTES: '1440'
           TELETHON_SESSION_NAME: ryazan_preview
         run: |
           python - <<'PY'
