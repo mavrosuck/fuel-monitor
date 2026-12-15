@@ -1,0 +1,36 @@
+name: Ryazan test post
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'aiogram>=3.13,<4'
+      - name: Send one test post to verified Ryazan channel
+        env:
+          BOT_TOKEN: ${{ secrets.RYAZAN_BOT_TOKEN }}
+        run: |
+          python - <<'PY'
+          import asyncio, os
+          from aiogram import Bot
+          async def main():
+              bot = Bot(os.environ['BOT_TOKEN'])
+              try:
+                  me = await bot.get_me()
+                  if me.username != 'toporrznbot':
+                      raise RuntimeError('Unexpected bot')
+                  chat = await bot.get_chat('@topor_rzn62')
+                  member = await bot.get_chat_member(chat.id, me.id)
+                  if chat.type != 'channel' or member.status not in ('administrator', 'creator') or (member.status == 'administrator' and not member.can_post_messages):
+                      raise RuntimeError('Insufficient permissions')
+                  msg = await bot.send_message(chat.id, 'ГДЕ БЕНЗИН, РЯЗАНЬ?\n\n🧪 Пробный пост. Проверка публикации сводок.')
+                  print('Test message sent, id', msg.message_id)
+              finally:
+                  await bot.session.close()
+          asyncio.run(main())
+          PY
