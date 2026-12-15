@@ -1,3 +1,5 @@
+import os
+
 from aiogram.types import MessageEntity
 
 from app.services.formatter import FormattedSummary
@@ -37,17 +39,21 @@ def with_cta(summary: str | FormattedSummary) -> tuple[str, list[MessageEntity]]
     title_offset = _utf16_length(prefix)
     max_offset = _utf16_length(f"{prefix}{CTA_TITLE}\n\n")
     telegram_offset = max_offset + _utf16_length(f"{MAX_LABEL} | ")
+    max_url = os.environ.get('SUMMARY_MAX_URL', MAX_CHANNEL_URL)
+    telegram_url = os.environ.get('SUMMARY_TELEGRAM_URL', TELEGRAM_CHANNEL_URL)
     entities = [
         *summary_entities,
         MessageEntity(type="italic", offset=title_offset, length=_utf16_length(CTA_TITLE)),
         MessageEntity(type="bold", offset=max_offset, length=_utf16_length(MAX_LABEL)),
-        MessageEntity(type="text_link", offset=max_offset, length=_utf16_length(MAX_LABEL), url=MAX_CHANNEL_URL),
-        MessageEntity(type="bold", offset=telegram_offset, length=_utf16_length(TELEGRAM_LABEL)),
-        MessageEntity(
+    ]
+    if max_url:
+        entities.append(MessageEntity(type="text_link", offset=max_offset, length=_utf16_length(MAX_LABEL), url=max_url))
+    entities.append(MessageEntity(type="bold", offset=telegram_offset, length=_utf16_length(TELEGRAM_LABEL)))
+    if telegram_url:
+        entities.append(MessageEntity(
             type="text_link",
             offset=telegram_offset,
             length=_utf16_length(TELEGRAM_LABEL),
-            url=TELEGRAM_CHANNEL_URL,
-        ),
-    ]
+            url=telegram_url,
+        ))
     return text, entities

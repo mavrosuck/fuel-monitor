@@ -1,3 +1,4 @@
+import os
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
@@ -88,7 +89,7 @@ def format_styled_summary(reports: list[AggregatedReport], now: datetime, timezo
         raise ValueError("summary timestamp must be timezone-aware")
     local = now.astimezone(ZoneInfo(timezone))
     builder = _SummaryBuilder()
-    builder.append("ГДЕ БЕНЗИН, ОРЕНБУРГ?", "bold")
+    builder.append(f"ГДЕ БЕНЗИН, {os.environ.get('SUMMARY_CITY', 'ОРЕНБУРГ')}?", "bold")
     builder.append(" — ")
     builder.append(f"{local:%H:%M}, {local.day} {MONTHS[local.month - 1]}", "italic")
     sections = [

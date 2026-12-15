@@ -1,0 +1,78 @@
+name: Ryazan fuel monitor
+on:
+  schedule:
+    - cron: '5 1-23/2 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: ryazan-fuel-monitor
+  cancel-in-progress: false
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+      TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+      BOT_TOKEN: ${{ secrets.RYAZAN_BOT_TOKEN }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      SOURCE_CHATS: '["RyazanDrivers"]'
+      TARGET_CHANNEL: '@topor_rzn62'
+      TIMEZONE: Europe/Moscow
+      SUMMARY_CITY: РЯЗАНЬ
+      SUMMARY_REGION: в Рязани и области
+      SUMMARY_MAX_URL: ''
+      SUMMARY_TELEGRAM_URL: https://t.me/topor_rzn62
+      MAX_ENABLED: 'false'
+      TELETHON_SESSION_NAME: ryazan_monitor
+      CHANNEL_SUMMARY_WINDOW_MINUTES: '120'
+      CHANNEL_SUMMARY_INTERVAL_HOURS: '2'
+      MAX_PUBLICATION_DELAY_MINUTES: '15'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - name: Restore personal session
+        env:
+          SESSION_B64: ${{ secrets.TELETHON_SESSION_RYAZAN_B64 }}
+        run: |
+          python - <<'PY'
+          import base64, os
+          from pathlib import Path
+          path = Path('ryazan_monitor.session')
+          path.touch(mode=0o600)
+          path.write_bytes(base64.b64decode(os.environ['SESSION_B64'], validate=True))
+          PY
+      - name: Restore isolated state
+        run: |
+          mkdir -p .runtime-state
+          if git fetch origin ryazan-runtime-state; then
+            git show FETCH_HEAD:published-source-messages.json > .runtime-state/published-source-messages.json
+          else
+            echo 'Initializing empty Ryazan publication state'
+          fi
+      - name: Publish scheduled summary
+        run: python -m app.runner
+      - name: Save Ryazan state
+        if: success()
+        run: |
+          if git fetch origin ryazan-runtime-state; then
+            state_head="$(git rev-parse FETCH_HEAD)"
+          else
+            empty_tree="$(git mktree </dev/null)"
+            state_head="$(git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit-tree "$empty_tree" -m 'Initialize Ryazan state')"
+            git push origin "$state_head:refs/heads/ryazan-runtime-state"
+          fi
+          state_dir="$(mktemp -d)/state"
+          git worktree add --detach "$state_dir" "$state_head"
+          if [ -f .runtime-state/published-source-messages.json ]; then
+            cp .runtime-state/published-source-messages.json "$state_dir/"
+          fi
+          git -C "$state_dir" add .
+          if ! git -C "$state_dir" diff --cached --quiet; then
+            git -C "$state_dir" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Update Ryazan publication state'
+            git -C "$state_dir" push origin HEAD:ryazan-runtime-state
+          fi

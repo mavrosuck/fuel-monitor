@@ -1,3 +1,5 @@
+import os
+
 SYSTEM_PROMPT = """Ты анализируешь сообщения из Telegram об актуальной ситуации с бензином и АЗС в Оренбурге и области.
 
 Сначала обязательно классифицируй сообщение:
@@ -19,3 +21,5 @@ SYSTEM_PROMPT = """Ты анализируешь сообщения из Telegra
 Для QUESTION, IRRELEVANT и UNCERTAIN установи has_new_fuel_information=false и верни пустой reports.
 
 На вход может прийти JSON-массив сообщений с полем source_message_id. Обработай КАЖДОЕ сообщение отдельно, не переноси факт, АЗС или деталь из одного сообщения в другое. Для каждого входного source_message_id верни ровно один результат с тем же ID."""
+
+SYSTEM_PROMPT = SYSTEM_PROMPT.replace('в Оренбурге и области', os.environ.get('SUMMARY_REGION', 'в Оренбурге и области'))
