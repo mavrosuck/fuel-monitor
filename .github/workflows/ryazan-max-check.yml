@@ -1,0 +1,51 @@
+name: Ryazan MAX source identification
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fuel-monitor-production
+  cancel-in-progress: false
+jobs:
+  identify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'maxapi-python>=2.4.1,<2.5' certifi
+      - name: Identify requested sources only
+        env:
+          SESSION: ${{ secrets.MAX_SESSION_GZ_B64 }}
+        run: |
+          python - <<'PY'
+          import asyncio, base64, gzip, os, tempfile
+          from pathlib import Path
+          from pymax import WebClient, ExtraConfig
+          class ExistingOnly:
+              async def authenticate(self, _app):
+                  raise RuntimeError('Existing session unavailable')
+          async def main():
+              with tempfile.TemporaryDirectory() as directory:
+                  path = Path(directory) / 'session.db'
+                  path.write_bytes(gzip.decompress(base64.b64decode(os.environ['SESSION'], validate=True)))
+                  path.chmod(0o600)
+                  client = WebClient(work_dir=directory, session_name=path.name, auth_flow=ExistingOnly(), extra_config=ExtraConfig(log_level='ERROR', reconnect=False, telemetry=False))
+                  try:
+                      await client.connect()
+                      public = await client.resolve_group_by_link('https://max.ru/channel_mon2')
+                      chats = await client.fetch_chats()
+                      matches = [c for c in chats if str(c.title or '').strip().casefold() == 'авта62']
+                      if public is None or len(matches) != 1:
+                          raise RuntimeError('Requested sources could not be uniquely identified')
+                      print('PUBLIC_SOURCE_ID', int(public.id))
+                      print('AVTA62_SOURCE_ID', int(matches[0].id))
+                  finally:
+                      await client.close()
+          try:
+              asyncio.run(asyncio.wait_for(main(), 120))
+          except Exception as exc:
+              print('MAX identification failed', type(exc).__name__)
+              raise SystemExit(1)
+          PY
