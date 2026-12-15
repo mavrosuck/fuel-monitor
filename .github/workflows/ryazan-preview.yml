@@ -15,6 +15,7 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Collect and generate preview without publishing
         env:
+          MAX_SESSION_GZ_B64: ${{ secrets.MAX_SESSION_GZ_B64 }}
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
           TELETHON_SESSION_RYAZAN_B64: ${{ secrets.TELETHON_SESSION_RYAZAN_B64 }}
@@ -22,16 +23,26 @@ jobs:
           SOURCE_CHATS: '["RyazanDrivers"]'
           TARGET_CHANNEL: '@topor_rzn62'
           TIMEZONE: Europe/Moscow
-          MAX_ENABLED: 'false'
+          MAX_ENABLED: 'true'
+          MAX_SOURCE_CHAT_IDS: '[-78398559395228,-77742147149209]'
+          SUMMARY_CITY: РЯЗАНЬ
+          SUMMARY_REGION: в Рязани и области
+          SUMMARY_MAX_URL: ''
+          SUMMARY_TELEGRAM_URL: https://t.me/topor_rzn62
+          MAX_SESSION_PATH: .local/max/max_web_session.db
           DRY_RUN: '1'
           COLLECTOR_WINDOW_MINUTES: '1440'
           TELETHON_SESSION_NAME: ryazan_preview
         run: |
           python - <<'PY'
-          import base64, os
+          import base64, gzip, os
           from pathlib import Path
           path = Path('ryazan_preview.session')
           path.touch(mode=0o600)
           path.write_bytes(base64.b64decode(os.environ['TELETHON_SESSION_RYAZAN_B64'], validate=True))
+          max_path = Path('.local/max/max_web_session.db')
+          max_path.parent.mkdir(parents=True, exist_ok=True)
+          max_path.touch(mode=0o600)
+          max_path.write_bytes(gzip.decompress(base64.b64decode(os.environ['MAX_SESSION_GZ_B64'], validate=True)))
           PY
           python -m app.runner
