@@ -36,7 +36,7 @@ jobs:
           MAX_SESSION_PATH: .local/max/max_web_session.db
           TELETHON_SESSION_NAME: ryazan_once
           DRY_RUN: '1'
-          COLLECTOR_WINDOW_MINUTES: '120'
+          COLLECTOR_WINDOW_MINUTES: '180'
         run: |
           python - <<'PY'
           import base64, gzip, os
