@@ -81,12 +81,29 @@ def diagnostic_reason_counts(reason_codes: dict[int, str]) -> str:
     return " ".join(f"{reason}={count}" for reason, count in sorted(counts.items())) or "none"
 
 
-def scheduled_publication_end(now: datetime, timezone: str, interval_hours: int) -> datetime:
+def scheduled_publication_end(
+    now: datetime,
+    timezone: str,
+    interval_hours: int,
+    publication_hours: list[int] | None = None,
+) -> datetime:
     if now.tzinfo is None:
         raise ValueError("publication timestamp must be timezone-aware")
     if interval_hours < 1 or interval_hours > 24:
         raise ValueError("publication interval must be between 1 and 24 hours")
     local_now = now.astimezone(ZoneInfo(timezone))
+    if publication_hours is not None:
+        if not publication_hours or any(hour < 0 or hour > 23 for hour in publication_hours):
+            raise ValueError("publication hours must contain valid hours from 0 to 23")
+        eligible_hours = sorted(set(publication_hours))
+        slot_hour = next((hour for hour in reversed(eligible_hours) if hour <= local_now.hour), None)
+        if slot_hour is None:
+            previous_day = local_now.date() - timedelta(days=1)
+            slot = datetime.combine(previous_day, datetime.min.time(), tzinfo=local_now.tzinfo)
+            slot = slot.replace(hour=eligible_hours[-1])
+        else:
+            slot = local_now.replace(hour=slot_hour, minute=0, second=0, microsecond=0)
+        return slot.astimezone(UTC)
     slot_hour = local_now.hour - local_now.hour % interval_hours
     return local_now.replace(hour=slot_hour, minute=0, second=0, microsecond=0).astimezone(UTC)
 
@@ -97,6 +114,7 @@ def publication_end(settings, now: datetime) -> datetime:
         now,
         getattr(settings, "timezone", "Asia/Yekaterinburg"),
         getattr(settings, "channel_summary_interval_hours", 2),
+        getattr(settings, "publication_hours", None),
     )
     if end.tzinfo is None:
         raise ValueError("publication slot must be timezone-aware")
@@ -105,9 +123,10 @@ def publication_end(settings, now: datetime) -> datetime:
         end,
         getattr(settings, "timezone", "Asia/Yekaterinburg"),
         getattr(settings, "channel_summary_interval_hours", 2),
+        getattr(settings, "publication_hours", None),
     )
     if end != expected:
-        raise ValueError("publication slot is not aligned with the Orenburg summary schedule")
+        raise ValueError("publication slot is not aligned with the configured summary schedule")
     return end
 
 
