@@ -67,13 +67,14 @@ jobs:
         id: slot
         run: |
           python - <<'PYCODE'
+          import os
           from datetime import datetime
           from zoneinfo import ZoneInfo
           now = datetime.now(ZoneInfo("Europe/Moscow"))
           eligible = now.hour in {1, 11, 18} and now.minute < 15
-          with open("$GITHUB_OUTPUT", "a") as output:
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write(f"eligible={str(eligible).lower()}\n")
-          print("Publication slot is open" if eligible else "Outside publication window; no collection or post")
+          print(f"Ryazan slot check at {now.isoformat()}: {'open' if eligible else 'closed'}")
           PYCODE
       - name: Restore persistent Ryazan publication state
         if: steps.slot.outputs.eligible == 'true'

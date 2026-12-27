@@ -33,3 +33,11 @@ def test_workflow_restores_and_safely_updates_independent_runtime_state_files() 
     assert "Runtime state changed remotely; refusing to overwrite it." in workflow
     assert "git -C \"$state_worktree\" push --force" not in workflow
     assert "git -C \"$state_worktree\" push origin --force" not in workflow
+
+
+def test_ryazan_workflow_writes_slot_result_to_github_output() -> None:
+    workflow = Path(".github/workflows/ryazan-monitor.yml").read_text(encoding="utf-8")
+
+    assert 'open(os.environ["GITHUB_OUTPUT"]' in workflow
+    assert 'open("$GITHUB_OUTPUT"' not in workflow
+    assert "steps.slot.outputs.eligible == 'true'" in workflow
