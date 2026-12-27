@@ -96,8 +96,8 @@ jobs:
           if [ -n "$RYAZAN_STATE_HEAD" ]; then
             git worktree add --detach "$state_worktree" "$RYAZAN_STATE_HEAD"
           else
-            git init "$state_worktree"
-            git -C "$state_worktree" checkout -b ryazan-runtime-state
+            git fetch origin main
+            git worktree add -b ryazan-runtime-state "$state_worktree" origin/main
           fi
           cp .runtime-state/published-source-messages.json "$state_worktree/"
           git -C "$state_worktree" add published-source-messages.json
