@@ -1,4 +1,5 @@
 import asyncio
+import json
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -11,12 +12,13 @@ from app.services.batch_classifier import BatchClassification
 from app.services.health_state import HealthStateStore
 
 
-def _configure(monkeypatch, tmp_path, *, dry_run: bool, minimum: int, publisher):
+def _configure(monkeypatch, tmp_path, *, dry_run: bool, minimum: int, publisher, manual: bool = False):
     state_path = tmp_path / "published-source-messages.json"
     settings = SimpleNamespace(
         max_enabled=False,
         min_reports_to_publish=minimum,
         dry_run=dry_run,
+        manual_publication=manual,
         source_chats=["GdeBenzin56"],
         gemini_api_key=SimpleNamespace(get_secret_value=lambda: "unused"),
         gemini_model="unused",
@@ -54,6 +56,34 @@ def _configure(monkeypatch, tmp_path, *, dry_run: bool, minimum: int, publisher)
     monkeypatch.setattr(runner, "BatchClassifier", Classifier)
     monkeypatch.setattr(runner, "TelegramPublisher", publisher)
     return state_path
+
+
+def test_manual_publication_is_immediate_and_source_deduplicated(monkeypatch, tmp_path) -> None:
+    sent = []
+
+    class Publisher:
+        def __init__(self, *_args):
+            pass
+
+        async def publish(self, _text):
+            sent.append(_text)
+            return len(sent)
+
+        async def close(self):
+            pass
+
+    state_path = _configure(
+        monkeypatch, tmp_path, dry_run=False, minimum=1, publisher=Publisher, manual=True
+    )
+    now = datetime(2026, 9, 14, 13, 22, tzinfo=UTC)
+
+    asyncio.run(runner.run_once(now))
+    asyncio.run(runner.run_once(now))
+
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    assert len(sent) == 1
+    assert len(state["published_messages"]) == 1
+    assert state["published_slots"] == {}
 
 
 def test_dry_run_never_writes_published_state(monkeypatch, tmp_path) -> None:

@@ -176,9 +176,10 @@ async def run_once(now: datetime | None = None) -> str | None:
     settings = get_settings()
     current = now or datetime.now(UTC)
     dry_run = getattr(settings, "dry_run", False)
+    manual_publication = getattr(settings, "manual_publication", False)
     end = (
         current
-        if dry_run
+        if dry_run or manual_publication
         else publication_end(settings, current)
     )
     window_minutes = (
@@ -193,19 +194,22 @@ async def run_once(now: datetime | None = None) -> str | None:
     try:
         slot_already_published = False
         if not dry_run:
-            metrics.failure_title = "Scheduled publication skipped because GitHub Actions started late"
-            ensure_publication_is_timely(
-                current,
-                end,
-                getattr(settings, "max_publication_delay_minutes", 15),
-            )
+            if not manual_publication:
+                metrics.failure_title = "Scheduled publication skipped because GitHub Actions started late"
+                ensure_publication_is_timely(
+                    current,
+                    end,
+                    getattr(settings, "max_publication_delay_minutes", 15),
+                )
             published_store = PublishedMessageStore(
                 getattr(settings, "published_state_path", ".runtime-state/published-source-messages.json"),
                 getattr(settings, "published_state_retention_days", 14),
             )
-            if published_store.has_published_slot(published_store.load(), end):
+            if not manual_publication and published_store.has_published_slot(published_store.load(), end):
                 logger.info("Publication: skipped (slot %s was already published)", end.isoformat())
                 slot_already_published = True
+            elif manual_publication:
+                logger.info("Manual publication requested; scheduled-hour gate bypassed for this dispatch")
         result = None if slot_already_published else await _run_monitor(settings, start, end, metrics)
     except Exception as exc:
         if health_store is not None and health_state is not None:
@@ -395,7 +399,7 @@ async def _run_monitor_with_optional_persistence(
             published_state,
             source_dates,
             datetime.now(UTC),
-            slot_end=end,
+            slot_end=None if getattr(settings, "manual_publication", False) else end,
         )
         metrics.publication = True
     finally:

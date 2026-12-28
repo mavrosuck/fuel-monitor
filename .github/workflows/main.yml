@@ -10,6 +10,11 @@ on:
         required: true
         default: false
         type: boolean
+      publish_now:
+        description: Publish one fresh Orenburg summary immediately
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -40,16 +45,23 @@ jobs:
         id: mode
         env:
           PUBLISH_REQUESTED: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && '1' || '0' }}
+          PUBLISH_NOW: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_now && '1' || '0' }}
         run: |
           publish=0
           if [ "$PUBLISH_REQUESTED" = "1" ]; then
-            utc_hour="$(date -u +%H)"
-            utc_minute="$(date -u +%M)"
-            utc_second="$(date -u +%S)"
-            seconds_after_hour=$((10#$utc_minute * 60 + 10#$utc_second))
-            if [ $((10#$utc_hour % 3)) -eq 1 ] && [ "$seconds_after_hour" -le 900 ]; then
+            if [ "$PUBLISH_NOW" = "1" ]; then
               publish=1
-              echo "PUBLICATION_SLOT_END=$(date -u +%Y-%m-%dT%H:00:00+00:00)" >> "$GITHUB_ENV"
+              echo "MANUAL_PUBLICATION=1" >> "$GITHUB_ENV"
+              echo "Manual one-off Orenburg publication requested"
+            else
+              utc_hour="$(date -u +%H)"
+              utc_minute="$(date -u +%M)"
+              utc_second="$(date -u +%S)"
+              seconds_after_hour=$((10#$utc_minute * 60 + 10#$utc_second))
+              if [ $((10#$utc_hour % 3)) -eq 1 ] && [ "$seconds_after_hour" -le 900 ]; then
+                publish=1
+                echo "PUBLICATION_SLOT_END=$(date -u +%Y-%m-%dT%H:00:00+00:00)" >> "$GITHUB_ENV"
+              fi
             fi
           fi
           if [ "$publish" -eq 1 ]; then
