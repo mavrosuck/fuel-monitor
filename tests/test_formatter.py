@@ -1,9 +1,10 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from app.services.aggregator import AggregatedReport
-from app.services.formatter import format_summary
+from app.services.formatter import format_summary, format_styled_summary, select_recent_reports_for_message
+from app.publisher.cta import with_cta
 
 
 def test_formatter_uses_strict_deterministic_format_and_orenburg_source_times() -> None:
@@ -51,3 +52,26 @@ def test_formatter_requires_a_timezone_aware_source_timestamp() -> None:
 
     with pytest.raises(ValueError, match="source timestamp"):
         format_summary([report], datetime(2026, 8, 28, 13, 27, tzinfo=UTC), "Asia/Yekaterinburg")
+
+
+def test_oversized_summary_keeps_newest_reports_and_fits_with_cta() -> None:
+    now = datetime(2026, 9, 14, 12, tzinfo=UTC)
+    reports = [
+        AggregatedReport(
+            f"station-{index}", f"АЗС {index:03}", "Оренбург, длинная улица",
+            fuel_available=["АИ-92", "АИ-95"],
+            additional_info="Работает без ограничений",
+            station_state="AVAILABLE",
+            reported_at=now - timedelta(minutes=index),
+        )
+        for index in range(80)
+    ]
+
+    selected, omitted = select_recent_reports_for_message(reports, now, "Asia/Yekaterinburg")
+    text, _ = with_cta(format_styled_summary(selected, now, "Asia/Yekaterinburg"))
+    selected_times = [report.reported_at for report in selected]
+
+    assert 0 < len(selected) < len(reports)
+    assert omitted == len(reports) - len(selected)
+    assert selected_times == sorted(selected_times, reverse=True)
+    assert len(text.encode("utf-16-le")) // 2 <= 4096

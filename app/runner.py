@@ -19,7 +19,7 @@ from app.publisher.telegram_publisher import TelegramPublisher
 from app.services.admin_notifier import AdminNotifier
 from app.services.aggregator import AggregatedReport, aggregate_reports
 from app.services.batch_classifier import BatchClassifier, TextMessage
-from app.services.formatter import format_styled_summary
+from app.services.formatter import format_styled_summary, select_recent_reports_for_message
 from app.services.health_state import HealthState, HealthStateStore
 from app.services.publication_guard import publication_allowed, publishable_fuel_facts
 from app.services.published_state import PublishedMessageStore
@@ -352,8 +352,17 @@ async def _run_monitor_with_optional_persistence(
         await _persist_classified_results(messages, classified.results_by_message_id, normalizer, persistence)
     reports = reports_from_results(messages, classified.results_by_message_id, normalizer)
     aggregated = aggregate_reports(reports)
+    total_publishable_facts = publishable_fuel_facts(aggregated)
+    aggregated, omitted_for_length = select_recent_reports_for_message(
+        aggregated, end, settings.timezone
+    )
     metrics.publishable_facts = publishable_fuel_facts(aggregated)
-    logger.info("Aggregated stations: %d", len(aggregated))
+    logger.info("Aggregated stations: %d", total_publishable_facts)
+    logger.info(
+        "Diagnostics: newest_reports_kept=%d older_reports_omitted_for_message_limit=%d",
+        len(aggregated),
+        omitted_for_length,
+    )
     logger.info("Publishable fuel facts: %d", metrics.publishable_facts)
     logger.info(
         "Diagnostics: aggregation reports=%d aggregated=%d publishable_facts=%d min_reports_to_publish=%d",
@@ -385,11 +394,9 @@ async def _run_monitor_with_optional_persistence(
     bot_token = getattr(settings, "bot_token", None)
     if bot_token is None:
         raise RuntimeError("BOT_TOKEN is required unless DRY_RUN=1")
-    used_source_keys = set().union(*(report.source_keys for report in aggregated))
     source_dates = {
         source_key(message): message.message_date
         for message in factual_messages
-        if source_key(message) in used_source_keys
     }
     publisher = TelegramPublisher(bot_token.get_secret_value(), settings.target_channel)
     try:

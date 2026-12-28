@@ -118,3 +118,31 @@ def format_styled_summary(reports: list[AggregatedReport], now: datetime, timezo
 
 def format_summary(reports: list[AggregatedReport], now: datetime, timezone: str) -> str:
     return format_styled_summary(reports, now, timezone).text
+
+
+def select_recent_reports_for_message(
+    reports: list[AggregatedReport],
+    now: datetime,
+    timezone: str,
+    *,
+    max_utf16_units: int = 3800,
+) -> tuple[list[AggregatedReport], int]:
+    """Keep the newest whole station reports that fit one Telegram post."""
+    if max_utf16_units < 512:
+        raise ValueError("summary size budget is too small")
+    newest_first = sorted(
+        reports,
+        key=lambda report: report.reported_at or datetime.min.replace(tzinfo=ZoneInfo(timezone)),
+        reverse=True,
+    )
+    selected: list[AggregatedReport] = []
+    for report in newest_first:
+        candidate = [*selected, report]
+        text = format_styled_summary(candidate, now, timezone).text
+        units = len(text.encode("utf-16-le")) // 2
+        if units > max_utf16_units:
+            break
+        selected.append(report)
+    if reports and not selected:
+        raise ValueError("newest station report does not fit in one Telegram message")
+    return selected, len(reports) - len(selected)
