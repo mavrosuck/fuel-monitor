@@ -5,6 +5,7 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 from app.services.aggregator import AggregatedReport
+from app.services.message_limits import MAX_CROSSPOST_TEXT_UTF16_UNITS, utf16_length
 
 MONTHS = (
     "января", "февраля", "марта", "апреля", "мая", "июня",
@@ -125,7 +126,7 @@ def select_recent_reports_for_message(
     now: datetime,
     timezone: str,
     *,
-    max_utf16_units: int = 3800,
+    max_utf16_units: int = MAX_CROSSPOST_TEXT_UTF16_UNITS,
 ) -> tuple[list[AggregatedReport], int]:
     """Keep the newest whole station reports that fit one Telegram post."""
     if max_utf16_units < 512:
@@ -135,11 +136,13 @@ def select_recent_reports_for_message(
         key=lambda report: report.reported_at or datetime.min.replace(tzinfo=ZoneInfo(timezone)),
         reverse=True,
     )
+    from app.publisher.cta import with_cta
+
     selected: list[AggregatedReport] = []
     for report in newest_first:
         candidate = [*selected, report]
-        text = format_styled_summary(candidate, now, timezone).text
-        units = len(text.encode("utf-16-le")) // 2
+        text, _ = with_cta(format_styled_summary(candidate, now, timezone))
+        units = utf16_length(text)
         if units > max_utf16_units:
             break
         selected.append(report)

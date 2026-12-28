@@ -5,6 +5,7 @@ import pytest
 from app.services.aggregator import AggregatedReport
 from app.services.formatter import format_summary, format_styled_summary, select_recent_reports_for_message
 from app.publisher.cta import with_cta
+from app.services.message_limits import MAX_CROSSPOST_TEXT_UTF16_UNITS, utf16_length
 
 
 def test_formatter_uses_strict_deterministic_format_and_orenburg_source_times() -> None:
@@ -74,4 +75,4 @@ def test_oversized_summary_keeps_newest_reports_and_fits_with_cta() -> None:
     assert 0 < len(selected) < len(reports)
     assert omitted == len(reports) - len(selected)
     assert selected_times == sorted(selected_times, reverse=True)
-    assert len(text.encode("utf-16-le")) // 2 <= 4096
+    assert utf16_length(text) <= MAX_CROSSPOST_TEXT_UTF16_UNITS

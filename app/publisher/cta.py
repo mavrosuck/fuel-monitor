@@ -3,6 +3,7 @@ import os
 from aiogram.types import MessageEntity
 
 from app.services.formatter import FormattedSummary
+from app.services.message_limits import utf16_length
 
 MAX_CHANNEL_URL = "https://max.ru/join/oiHMRFAic1yM-C651OeC1giEOEcAdEnoM4gsbLUS9xI"
 TELEGRAM_CHANNEL_URL = "https://t.me/+fbRdFGKMAPkxZTVi"
@@ -13,7 +14,7 @@ TELEGRAM_LABEL = "МЫ В ТГ"
 
 
 def _utf16_length(value: str) -> int:
-    return len(value.encode("utf-16-le")) // 2
+    return utf16_length(value)
 
 
 def _utf16_offset(value: str, offset: int) -> int:
